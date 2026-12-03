@@ -8,6 +8,9 @@ workflows:
         - 'actions/deploy-pages@v4.0.5'
         - 'actions/setup-node@v4.4.0'
         - 'actions/upload-pages-artifact@v3.0.1'
+    '.github/workflows/report-authored-coverage.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v4.4.0'
     '.github/workflows/verify-lockfile.yml':
         - 'actions/checkout@v7.0.1'
 dependencies:

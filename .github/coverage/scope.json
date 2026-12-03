@@ -1,0 +1,1 @@
+{"emitFallback":true,"scope":{"src/app.ts":"module","src/audio.ts":"module","src/model.ts":"module","src/synth.ts":"module","server.mjs":"module"}}

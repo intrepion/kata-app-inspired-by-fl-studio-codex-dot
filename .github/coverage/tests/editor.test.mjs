@@ -26,6 +26,11 @@ test('sequencer edits, keyboard focus, and undo/redo persist the right loop', as
     showModal() { this.open = true; }
     async close(value) { this.open = false; this.returnValue = value; return this.emit('close'); }
     style = { setProperty() {} };
+    set innerHTML(html) {
+      this.html = html;
+      if (this === byId.get('#mini-grid')) this.children = Array.from(html.matchAll(/<i><\/i>/g), () => new Element('i'));
+    }
+    get innerHTML() { return this.html; }
     classList = {toggle: (key, state) => state ? this.classes.add(key) : this.classes.delete(key)};
     constructor(tag = 'div') { this.tag = tag; nodes.push(this); }
     addEventListener(type, cb) { this.handlers.set(type, cb); }
@@ -50,6 +55,8 @@ test('sequencer edits, keyboard focus, and undo/redo persist the right loop', as
   const get = id => { if (!byId.has(id)) byId.set(id, new Element()); return byId.get(id); };
   const queryAll = sel => {
     if (sel === '.step') return nodes.filter(n => n.matches(sel));
+    if (sel === '#mini-grid i') return get('#mini-grid').children;
+    if (sel === '[data-mute]' || sel === '[data-level]') return nodes.filter(n => n.hasAttribute(sel.slice(1, -1)));
     if (sel === '.drum-row') return nodes.filter(n => n.className === 'drum-row');
     return [];
   };
@@ -76,6 +83,12 @@ test('sequencer edits, keyboard focus, and undo/redo persist the right loop', as
   const initial = createProject('blank');
   backing.set(storage,JSON.stringify(initial));
   const saved = () => JSON.parse(backing.get(storage));
+  const mute=new Element('button');
+  mute.dataset.mute='0';
+  mute.setAttribute('data-mute','0');
+  const voiceLevel=new Element('input');
+  voiceLevel.dataset.level='0';
+  voiceLevel.setAttribute('data-level','0');
   await import('../../../src/app.js');
   const grid = get('#drum-grid');
   const first = dom.querySelector('.step[data-row="0"][data-step="0"]');
@@ -148,11 +161,10 @@ test('sequencer edits, keyboard focus, and undo/redo persist the right loop', as
   await get('#help').click();
   assert.ok(get('#guide-dialog').open);
 
-  const mute=new Element('button');
-  mute.dataset.mute='0';
-  mute.setAttribute('data-mute','0');
   await grid.emit('click',{target:mute});
   assert.equal(saved().mutes[0],true);
+  assert.match(mute.attrs.get('aria-label'),/^Unmute /);
+  assert.equal(get('#mini-grid').children[0].style.opacity,'.3');
   const audition=new Element('button');
   audition.dataset.audition='0';
   audition.setAttribute('data-audition','0');
@@ -160,9 +172,27 @@ test('sequencer edits, keyboard focus, and undo/redo persist the right loop', as
   assert.match(get('#status').textContent,/is muted/);
   await grid.emit('click',{target:mute});
   assert.equal(saved().mutes[0],false);
+  assert.match(mute.attrs.get('aria-label'),/^Mute /);
+  assert.equal(get('#mini-grid').children[0].style.opacity,'1');
+
+  const previousLevel = saved().levels[0];
+  voiceLevel.value = '32';
+  await voiceLevel.emit('input');
+  voiceLevel.value = '41';
+  await voiceLevel.emit('input');
+  await voiceLevel.emit('change');
+  assert.equal(saved().levels[0],.41);
+  await get('#undo').click();
+  assert.equal(saved().levels[0],previousLevel,'a slider drag is a single undo step');
 
   await get('#guide-dialog').close('cancel');
   const target = new Element('div');
+  let handled = false;
+  await dom.emit('keydown',{target,code:'Space',repeat:true,preventDefault(){handled=true;}});
+  assert.equal(handled,true,'holding Space does not scroll');
+  await get('#play').click();
+  assert.match(get('#status').textContent,/Web Audio is not supported/);
+  assert.equal(get('#play').attrs.get('aria-label'),'Play');
   const current = saved();
   get('#project-title').value = '   ';
   await get('#project-title').emit('change');

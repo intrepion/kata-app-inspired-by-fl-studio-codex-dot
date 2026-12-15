@@ -16,3 +16,8 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts --no-audit --no-fund --prefix .github/coverage
       - run: npm --prefix .github/coverage run coverage
+      - name: Report browser and fixture coverage
+        continue-on-error: true
+        run: |
+          npm exec --prefix .github/coverage -- playwright install --with-deps chromium --only-shell
+          npm --prefix .github/coverage run coverage -- --browser

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {resolveObjectURL} from 'node:buffer';
 
-test('sequencer edits, keyboard focus, and undo/redo persist the right loop', async () => {
+test('sequencer edits, keyboard focus, and undo/redo persist the right loop', async t => {
   const nodes = [];
   const byId = new Map();
   let focused;
@@ -94,6 +94,13 @@ test('sequencer edits, keyboard focus, and undo/redo persist the right loop', as
   const first = dom.querySelector('.step[data-row="0"][data-step="0"]');
   assert.equal(queryAll('.step').length, 64);
   assert.equal(first.attrs.get('aria-pressed'), 'false');
+  assert.equal(get('#undo').disabled,true);
+  assert.equal(get('#redo').disabled,true);
+  await get('#undo').click();await get('#redo').click();
+  await grid.emit('click',{target:new Element('div')});
+  await grid.emit('keydown',{target:new Element('div'),key:'ArrowLeft'});
+  await grid.emit('keydown',{target:first,key:'Tab'});
+  assert.equal(focused,undefined);
   await grid.emit('click',{target:first});
   assert.equal(saved().steps[0][0],true);
   assert.equal(first.attrs.get('aria-pressed'),'true');
@@ -120,6 +127,7 @@ test('sequencer edits, keyboard focus, and undo/redo persist the right loop', as
   get('#master').value = '22';
   await get('#master').emit('input');
   await get('#master').emit('change');
+  await get('#master').emit('change'); // no new input since the committed edit
   assert.equal(saved().master,0.22);
   await get('#undo').click();
   assert.equal(saved().master,initial.master);
@@ -129,6 +137,9 @@ test('sequencer edits, keyboard focus, and undo/redo persist the right loop', as
   const dialog = get('#confirm-dialog');
   let pending = get('#clear-pattern').click();
   assert.ok(dialog.open);
+  await get('#clear-pattern').click();
+  await dom.emit('keydown',{target:first,ctrlKey:true,key:'z'});
+  assert.equal(saved().steps[0][0],true);
   await dialog.close('cancel');
   await pending;
   assert.equal(saved().steps[0][0],true);
@@ -154,6 +165,11 @@ test('sequencer edits, keyboard focus, and undo/redo persist the right loop', as
   assert.ok(dialog.open);
   await dialog.close('confirm');
   await pending;
+  assert.deepEqual(saved(),next);
+  input.files=[new File([JSON.stringify(initial)],'original.pulse.json')];
+  pending=input.emit('change');
+  for(let i=0;i<10&&!dialog.open;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(dialog.open);await dialog.close('cancel');await pending;
   assert.deepEqual(saved(),next);
   await get('#undo').click();
   assert.equal(saved().steps[0][0],true);
@@ -193,6 +209,51 @@ test('sequencer edits, keyboard focus, and undo/redo persist the right loop', as
   await get('#play').click();
   assert.match(get('#status').textContent,/Web Audio is not supported/);
   assert.equal(get('#play').attrs.get('aria-label'),'Play');
+
+  let releaseResume,context,nextFrame;
+  const scheduled=[];
+  class FakeAudioContext {
+    constructor(){context=this;}
+    currentTime=0;sampleRate=8000;state='suspended';destination={};
+    resume(){
+      if(this.state==='running')return Promise.resolve();
+      return new Promise(resolve=>{releaseResume=()=>{this.state='running';resolve();};});
+    }
+    createGain(){return {connect(){},gain:{setTargetAtTime(){}}};}
+    createWaveShaper(){return {connect(){}};}
+    createBuffer(){return {copyToChannel(){}};}
+    createBufferSource(){return {connect(){},disconnect(){},start(time){scheduled.push(time);},stop(){}};}
+  }
+  window.AudioContext=FakeAudioContext;
+  Object.defineProperty(globalThis,'requestAnimationFrame',{value:cb=>{nextFrame=cb;return 1;},configurable:true});
+  t.mock.method(globalThis,'setInterval',()=>1);
+  t.mock.method(globalThis,'clearInterval',()=>{});
+  dom.hidden=false;await dom.emit('visibilitychange');
+  pending=get('#play').click();
+  dom.hidden=true;await dom.emit('visibilitychange');
+  assert.match(get('#status').textContent,/background/);
+  releaseResume();await pending;
+  assert.equal(get('#play').attrs.get('aria-label'),'Play');
+  assert.deepEqual(scheduled,[],'a hidden tab never starts deferred audio');
+  dom.hidden=false;await dom.emit('visibilitychange');
+  await dom.emit('keydown',{target,code:'Space',repeat:false});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(get('#play').attrs.get('aria-label'),'Stop');
+  assert.ok(scheduled.length>0);
+  context.currentTime=.05;nextFrame();
+  assert.ok(first.classes.has('playhead'));
+  await get('#play').click();
+  assert.equal(get('#play').attrs.get('aria-label'),'Play');
+  assert.equal(first.classes.has('playhead'),false);
+  await get('#play').click();
+  dom.hidden=true;await dom.emit('visibilitychange');
+  assert.equal(get('#play').attrs.get('aria-label'),'Play');
+  assert.match(get('#status').textContent,/background/);
+  await dom.emit('visibilitychange'); // already stopped
+  dom.hidden=false;
+  await grid.emit('click',{target:audition});
+  assert.match(get('#status').textContent,/preview/);
+
   const current = saved();
   get('#project-title').value = '   ';
   await get('#project-title').emit('change');
@@ -236,8 +297,14 @@ test('sequencer edits, keyboard focus, and undo/redo persist the right loop', as
   assert.deepEqual(saved(),old);
 
   try {
+    const title=get('#project-title');
+    for(let i=0;i<81;i++){title.value='Revision '+i;await title.emit('change');}
+    for(let i=0;i<80;i++)await get('#undo').click();
+    assert.equal(saved().title,'Revision 0');
+    assert.equal(get('#undo').disabled,true);
+    title.value='🎵';await title.emit('change');
     await get('#save-project').click();
-    assert.match(downloads[0].name,/\.pulse\.json$/);
+    assert.equal(downloads[0].name,'pulse-foundry-loop.pulse.json');
     assert.deepEqual(JSON.parse(await downloads[0].data.text()),saved());
     const exportButton=get('#export-wav');
     const exporting=exportButton.click();

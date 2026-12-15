@@ -11,3 +11,10 @@ test('dense full-volume mix is finite and does not clip',()=>{const p=createProj
 test('last step renders into release tail',()=>{const p=createProject('blank');p.bpm=180;p.steps[0][15]=true;const r=renderProject(p,8000);assert.ok(r.left.slice(Math.ceil(240/180*8000)).some(v=>Math.abs(v)>1e-5));});
 test('WAV uses valid little-endian stereo PCM headers and interleaving',()=>{const buffer=encodeWav({left:Float32Array.from([-2,-.5,0,.5,2]),right:Float32Array.from([2,.5,0,-.5,-2]),sampleRate:48000});const d=new DataView(buffer),text=(o,n)=>String.fromCharCode(...new Uint8Array(buffer,o,n));assert.equal(text(0,4),'RIFF');assert.equal(text(8,4),'WAVE');assert.equal(text(12,4),'fmt ');assert.equal(text(36,4),'data');assert.equal(d.getUint32(4,true),buffer.byteLength-8);assert.equal(d.getUint32(16,true),16);assert.equal(d.getUint16(20,true),1);assert.equal(d.getUint16(22,true),2);assert.equal(d.getUint32(24,true),48000);assert.equal(d.getUint32(28,true),192000);assert.equal(d.getUint16(32,true),4);assert.equal(d.getUint16(34,true),16);assert.equal(d.getUint32(40,true),20);assert.equal(buffer.byteLength,64);assert.deepEqual(Array.from({length:10},(_,i)=>d.getInt16(44+i*2,true)),[-32768,32767,-16384,16384,0,0,16384,-16384,32767,-32768]);});
 test('encoded rendered WAV payload length matches duration',()=>{const r=renderProject(createProject(),8000);assert.equal(encodeWav(r).byteLength,44+r.left.length*4);});
+
+test('default synthesis uses the shared WAV sample rate',()=>{
+ const kick=synthesize('kick');
+ assert.equal(kick.length,Math.ceil(44100*.55));
+ assert.equal(kick,synthesize('kick',44100));
+ assert.ok(kick.some(sample=>sample!==0));
+});

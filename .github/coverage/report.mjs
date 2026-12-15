@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import lib from 'istanbul-lib-coverage';
@@ -10,6 +11,7 @@ for(const f of fs.readdirSync(raw)){
  const actual=JSON.parse(fs.readFileSync(path.join(raw,f)));
  for(const name of Object.keys(actual)){
   if(!Object.hasOwn(zero,name))throw Error('Unscoped source: '+name);
+  for(const key of ['statementMap','fnMap','branchMap'])assert.deepEqual(actual[name][key],JSON.parse(JSON.stringify(zero[name][key])),name+' '+key);
   loaded.add(name);
  }
  m.merge(actual);

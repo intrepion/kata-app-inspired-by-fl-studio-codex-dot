@@ -7,7 +7,8 @@ import {spawnSync} from 'node:child_process';
 const tool = path.dirname(fileURLToPath(import.meta.url));
 const cwd = path.resolve(tool, '../..');
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-foundry-coverage-'));
-const report = process.argv[2] ? path.resolve(process.argv[2]) : path.join(temporary, 'coverage.json');
+const args=process.argv.slice(2), reportPath=args.find(value=>value!=='--browser');
+const report = reportPath ? path.resolve(reportPath) : path.join(temporary, 'coverage.json');
 const raw = path.join(temporary, 'raw');
 fs.mkdirSync(raw);
 const env = {...process.env, KATA_COVERAGE_CONFIG:path.join(tool, 'scope.json')};
@@ -24,8 +25,11 @@ try {
   testFiles.push(...fs.readdirSync(path.join(tool,'tests')).filter(name=>name.endsWith('.test.mjs')).sort().map(name=>path.join(tool,'tests',name)));
   const hook = JSON.stringify('--import='+path.join(tool,'loader.mjs'));
   run(['--test',...testFiles],{KATA_COVERAGE_RUN:raw,NODE_OPTIONS:[env.NODE_OPTIONS,hook].filter(Boolean).join(' ')});
+  if(args.includes('--browser'))run([path.join(tool,'browser.mjs'),temporary,raw]);
   run([path.join(tool,'report.mjs'),raw,report]);
   console.log('Coverage data:',report);
 } finally {
   fs.rmSync(raw,{recursive:true,force:true});
+  fs.rmSync(path.join(temporary,'browser'),{recursive:true,force:true});
+  if(reportPath)fs.rmSync(temporary,{recursive:true,force:true});
 }
